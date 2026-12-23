@@ -1,5 +1,6 @@
 'use strict'
 
+var crypto = require('crypto')
 var oauth = require('oauth-sign')
 var qs = require('querystring')
 var fs = require('fs')
@@ -718,4 +719,113 @@ tape('no credentials on external redirect', function (t) {
       })
     })
   })
+})
+
+function withEchoServer (t, callback) {
+  var server = http.createServer(function (req, res) {
+    var chunks = []
+    req.on('data', function (chunk) { chunks.push(chunk) })
+    req.on('end', function () {
+      res.end(JSON.stringify({
+        headers: req.headers,
+        body: Buffer.concat(chunks).toString()
+      }))
+    })
+  })
+  server.listen(0, function () {
+    callback('http://localhost:' + this.address().port, function () {
+      server.close(t.end)
+    })
+  })
+}
+
+function bodyHash (body) {
+  return crypto.createHash('sha1').update(body).digest('base64')
+}
+
+function sentBodyHash (headers) {
+  return decodeURIComponent(headers.authorization.match(/oauth_body_hash="([^"]+)"/)[1])
+}
+
+tape('body transport_method sends the complete body', function (t) {
+  withEchoServer(t, function (url, done) {
+    request.post({
+      url: url,
+      form: { foo: 'bar' },
+      json: true,
+      oauth: {
+        consumer_key: 'consumer_key',
+        consumer_secret: 'consumer_secret',
+        transport_method: 'body'
+      }
+    }, function (err, res, echo) {
+      t.equal(err, null)
+      t.equal(res.statusCode, 200)
+      t.equal(echo.headers['content-length'], String(echo.body.length))
+      t.ok(/^foo=bar&oauth_consumer_key=consumer_key&.*&oauth_signature=[^&]+$/.test(echo.body))
+      done()
+    })
+  })
+})
+
+tape('body_hash without a body', function (t) {
+  withEchoServer(t, function (url, done) {
+    request.get({
+      url: url,
+      oauth: { consumer_key: 'key', consumer_secret: 'secret', body_hash: true }
+    }, function (err, res, body) {
+      t.equal(err, null)
+      t.equal(sentBodyHash(JSON.parse(body).headers), bodyHash(''))
+      done()
+    })
+  })
+})
+
+tape('body_hash of a binary body', function (t) {
+  var binary = Buffer.from([0x00, 0xff, 0xfe, 0x80])
+  withEchoServer(t, function (url, done) {
+    request.post({
+      url: url,
+      body: binary,
+      oauth: { consumer_key: 'key', consumer_secret: 'secret', body_hash: true }
+    }, function (err, res, body) {
+      t.equal(err, null)
+      t.equal(sentBodyHash(JSON.parse(body).headers), bodyHash(binary))
+      done()
+    })
+  })
+})
+
+tape('body_hash is calculated for every request when options are reused', function (t) {
+  var oauth = { consumer_key: 'key', consumer_secret: 'secret', body_hash: true }
+  withEchoServer(t, function (url, done) {
+    request.post({ url: url, body: 'one', oauth: oauth }, function (err, res, body) {
+      t.equal(err, null)
+      t.equal(sentBodyHash(JSON.parse(body).headers), bodyHash('one'))
+      t.equal(oauth.body_hash, true)
+
+      request.post({ url: url, body: 'two', oauth: oauth }, function (err, res, body) {
+        t.equal(err, null)
+        t.equal(sentBodyHash(JSON.parse(body).headers), bodyHash('two'))
+        done()
+      })
+    })
+  })
+})
+
+tape('form-urlencoded typed array body is signed as a string', function (t) {
+  function authorization (body) {
+    var req = request.post({
+      url: 'http://example.com/',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body,
+      oauth: { consumer_key: 'key', consumer_secret: 'secret', nonce: 'nonce', timestamp: '1' }
+    })
+    req.on('error', function () {})
+    req.abort()
+    return req.headers.Authorization
+  }
+
+  t.equal(authorization(new Uint8Array(Buffer.from('a=b'))), authorization('a=b'))
+  t.end()
 })
