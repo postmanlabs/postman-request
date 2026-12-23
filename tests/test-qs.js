@@ -102,6 +102,31 @@ runTest('a query with an array for a value', {
   expectedQuerystring: '/?order=bar&order=desc'
 })
 
+runTest('a URL with a fragment', {
+  suffix: '#frag',
+  qs: { q: 'search' },
+  expected: '/?q=search',
+  expectedQuerystring: '/?q=search'
+})
+
+runTest('a URL with a query and a fragment containing a query', {
+  suffix: '?x=y#/route?a=b',
+  qs: { q: 'search' },
+  expected: '/?x=y&q=search',
+  expectedQuerystring: '/?x=y&q=search'
+})
+
+tape('qs - the fragment is preserved', function (t) {
+  var req = request.get({
+    uri: 'http://www.google.com/?x=y#/route?a=b#c',
+    qs: { q: 'search' }
+  })
+  req.on('error', function () {})
+  t.equal(req.uri.href, 'http://www.google.com/?x=y&q=search#/route?a=b#c')
+  req.abort()
+  t.end()
+})
+
 runTest('pass options to the qs module via the qsParseOptions key', {
   suffix: '?a=1;b=2',
   qs: {},

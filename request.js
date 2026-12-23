@@ -1759,7 +1759,11 @@ Request.prototype.qs = function (q, clobber) {
     return self
   }
 
-  self.uri = self.urlParser.parse(self.uri.href.split('?')[0] + '?' + qs)
+  // the query goes before the fragment, otherwise it would become a part of it
+  var href = self.uri.href.split('#')
+  var hash = href.length > 1 ? '#' + href.slice(1).join('#') : ''
+
+  self.uri = self.urlParser.parse(href[0].split('?')[0] + '?' + qs + hash)
   self.url = self.uri
   self.path = self.uri.path
 
