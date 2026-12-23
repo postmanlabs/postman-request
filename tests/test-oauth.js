@@ -622,6 +622,23 @@ tape('body_hash automatically built for string', function (t) {
   })
 })
 
+tape('query transport_method with a fragment in the URL', function (t) {
+  var req = request.get({
+    url: 'http://example.com/path#frag',
+    oauth: {
+      consumer_key: 'consumer_key',
+      consumer_secret: 'consumer_secret',
+      transport_method: 'query'
+    }
+  })
+  req.on('error', function () {})
+  req.abort()
+
+  t.ok(/^\/path\?oauth_consumer_key=consumer_key&.*&oauth_signature=[^&#]+$/.test(req.path))
+  t.equal(req.uri.hash, '#frag')
+  t.end()
+})
+
 tape('body_hash automatically built for JSON', function (t) {
   var r = request.post(
     { url: 'http://example.com',
