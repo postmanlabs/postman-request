@@ -572,7 +572,8 @@ Request.prototype.init = function (options) {
 
   function setContentLength () {
     if (isTypedArray(self.body)) {
-      self.body = Buffer.from(self.body)
+      // copy the underlying bytes, since Buffer.from(typedArray) truncates every element to 8 bits
+      self.body = Buffer.from(new Uint8Array(self.body.buffer, self.body.byteOffset, self.body.byteLength))
     }
 
     if (!self.hasHeader('content-length')) {
