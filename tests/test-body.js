@@ -168,6 +168,27 @@ tape('typed array', function (t) {
   })
 })
 
+tape('typed array with elements wider than 8 bits', function (t) {
+  var server = http.createServer()
+  server.on('request', function (req, res) {
+    req.pipe(res)
+  })
+  server.listen(0, function () {
+    // view with an offset, to make sure that only the viewed bytes are sent
+    var data = new Uint16Array([0, 0x0102, 0x0304]).subarray(1)
+    request({
+      uri: 'http://localhost:' + this.address().port,
+      method: 'POST',
+      body: data,
+      encoding: null
+    }, function (err, res, body) {
+      t.error(err)
+      t.deepEqual(body, Buffer.from(data.buffer, data.byteOffset, data.byteLength))
+      server.close(t.end)
+    })
+  })
+})
+
 tape('cleanup', function (t) {
   s.close(function () {
     t.end()
