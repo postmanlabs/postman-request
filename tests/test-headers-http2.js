@@ -69,6 +69,24 @@ tape('preserve port in authority header if non-standard port', function (t) {
   })
 })
 
+tape('blacklistHeaders is case-insensitive', function (t) {
+  request({
+    url: s.url + '/headers.json',
+    strictSSL: false,
+    protocolVersion: 'http2',
+    headers: { 'User-Agent': 'foo', 'x-custom': 'bar', 'X-Retained': 'baz' },
+    blacklistHeaders: ['user-agent', 'X-Custom']
+  }, function (err, res, body) {
+    var headers = JSON.parse(body)
+
+    t.equal(err, null)
+    t.equal(headers['user-agent'], undefined)
+    t.equal(headers['x-custom'], undefined)
+    t.equal(headers['x-retained'], 'baz')
+    t.end()
+  })
+})
+
 tape('strip port in authority header if explicit standard port (:443) & protocol (HTTPS)', function (t) {
   request({
     url: 'https://localhost:443/headers.json',
