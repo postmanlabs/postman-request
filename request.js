@@ -1440,6 +1440,7 @@ Request.prototype.onRequestResponse = function (response) {
     }
 
     var responseContent
+    var isDecoded = false
     var downloadSizeTracker = new SizeTrackerStream()
 
     if ((self.gzip || self.brotli) && !noBody(response.statusCode)) {
@@ -1456,12 +1457,15 @@ Request.prototype.onRequestResponse = function (response) {
       }
 
       if (self.gzip && contentEncoding === 'gzip') {
+        isDecoded = true
         responseContent = zlib.createGunzip(zlibOptions)
         response.pipe(downloadSizeTracker).pipe(responseContent)
       } else if (self.gzip && contentEncoding === 'deflate') {
+        isDecoded = true
         responseContent = inflate.createInflate(zlibOptions)
         response.pipe(downloadSizeTracker).pipe(responseContent)
       } else if (self.brotli && contentEncoding === 'br') {
+        isDecoded = true
         responseContent = zlib.createBrotliDecompress()
         response.pipe(downloadSizeTracker).pipe(responseContent)
       } else {
@@ -1513,6 +1517,7 @@ Request.prototype.onRequestResponse = function (response) {
     }
 
     self.responseContent = responseContent
+    self._responseDecoded = isDecoded
 
     self.emit('response', response)
 
@@ -1712,7 +1717,8 @@ Request.prototype.pipeDest = function (dest) {
       }
     }
 
-    if (response.caseless.has('content-length')) {
+    // Content-Length is the size of the encoded body, skip it if the body is decoded
+    if (!self._responseDecoded && response.caseless.has('content-length')) {
       var clname = response.caseless.has('content-length')
       if (dest.setHeader) {
         dest.setHeader(clname, response.headers[clname])
@@ -1727,11 +1733,13 @@ Request.prototype.pipeDest = function (dest) {
         // Don't set HTTP/2 pseudoheaders
         continue
       }
-      // If the response content is being decoded, the Content-Encoding header
-      // of the response doesn't represent the piped content, so don't pass it.
-      if (!self.gzip || i !== 'content-encoding') {
-        dest.setHeader(i, response.headers[i])
+      // If the response content is being decoded, the Content-Encoding and
+      // Content-Length headers of the response don't represent the piped
+      // content, so don't pass them.
+      if (self._responseDecoded && (i === 'content-encoding' || i === 'content-length')) {
+        continue
       }
+      dest.setHeader(i, response.headers[i])
     }
     dest.statusCode = response.statusCode
   }
