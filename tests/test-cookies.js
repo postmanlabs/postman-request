@@ -123,6 +123,60 @@ tape('custom store', function (t) {
   t.end()
 })
 
+function runRedirectTest (t, options, expected) {
+  var s = http.createServer(function (req, res) {
+    if (req.url === '/target') {
+      return res.end(req.headers.cookie || '(nothing)')
+    }
+    var headers = { location: '/target' }
+    if (req.url === '/logout') {
+      headers['set-cookie'] = 'session=; Path=/; Max-Age=0'
+    }
+    res.writeHead(302, headers)
+    res.end()
+  })
+
+  s.listen(0, function () {
+    var url = 'http://localhost:' + this.address().port
+    var jar = request.jar()
+    jar.setCookieSync(options.cookie, url + options.path)
+
+    request({
+      url: url + options.path,
+      headers: options.headers,
+      jar: jar
+    }, function (err, res, body) {
+      t.equal(err, null)
+      t.equal(body, expected)
+      s.close(t.end)
+    })
+  })
+}
+
+tape('redirect does not send a jar cookie deleted by the redirect response', function (t) {
+  runRedirectTest(t, { path: '/logout', cookie: 'session=foo; Path=/' }, '(nothing)')
+})
+
+tape('redirect does not send a jar cookie of a different path', function (t) {
+  runRedirectTest(t, { path: '/admin', cookie: 'admin=foo; Path=/admin' }, '(nothing)')
+})
+
+tape('redirect retains only the cookie header set by the user', function (t) {
+  runRedirectTest(t, {
+    path: '/logout',
+    cookie: 'session=foo; Path=/',
+    headers: { Cookie: 'manual=bar' }
+  }, 'manual=bar')
+})
+
+tape('redirect still sends the matching jar cookies', function (t) {
+  runRedirectTest(t, {
+    path: '/other',
+    cookie: 'session=foo; Path=/',
+    headers: { Cookie: 'manual=bar' }
+  }, 'manual=bar; session=foo')
+})
+
 tape('cleanup', function (t) {
   server.close(function () {
     t.end()

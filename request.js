@@ -2003,6 +2003,16 @@ Request.prototype.jar = function (jar, cb) {
       } else {
         self.setHeader('Cookie', cookies)
       }
+      self._jarCookieHeader = self.getHeader('cookie')
+    } else if (self._jarCookieHeader && self._jarCookieHeader === self.getHeader('cookie')) {
+      // The header was set from the jar for the previous hop of a redirect, but
+      // none of those cookies match this hop (expired or different path).
+      if (self.originalCookieHeader) {
+        self.setHeader('Cookie', self.originalCookieHeader)
+      } else {
+        self.removeHeader('cookie')
+      }
+      delete self._jarCookieHeader
     }
 
     cb()
