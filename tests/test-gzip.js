@@ -300,6 +300,58 @@ tape('do not try to pipe responses with no body', function (t) {
   })(0)
 })
 
+;[
+  ['gzip', { gzip: true }, zlib.gzipSync],
+  ['deflate', { gzip: true }, zlib.deflateSync],
+  ['br', { brotli: true }, zlib.brotliCompressSync]
+].forEach(function (data) {
+  var encoding = data[0]
+  var compress = data[2]
+  var content = 'compressible content '.repeat(100)
+  var compressed = compress(content)
+
+  function runPipeTest (t, options, callback) {
+    var origin = http.createServer(function (req, res) {
+      res.setHeader('Content-Encoding', encoding)
+      res.setHeader('Content-Length', compressed.length)
+      res.end(compressed)
+    })
+    var proxy = http.createServer(function (req, res) {
+      options.url = 'http://localhost:' + origin.address().port
+      request(options).pipe(res)
+    })
+    origin.listen(0, function () {
+      proxy.listen(0, function () {
+        request({
+          url: 'http://localhost:' + proxy.address().port,
+          encoding: null
+        }, function (err, res, body) {
+          t.equal(err, null)
+          callback(res, body)
+          proxy.close(function () { origin.close(t.end) })
+        })
+      })
+    })
+  }
+
+  tape('pipe decoded ' + encoding + ' response to a server response', function (t) {
+    runPipeTest(t, data[1], function (res, body) {
+      t.equal(res.headers['content-encoding'], undefined)
+      t.notEqual(res.headers['content-length'], String(compressed.length))
+      t.equal(body.toString(), content)
+    })
+  })
+
+  tape('pipe ' + encoding + ' response as is when its decoding is not enabled', function (t) {
+    var options = encoding === 'br' ? { gzip: true } : { brotli: true }
+    runPipeTest(t, options, function (res, body) {
+      t.equal(res.headers['content-encoding'], encoding)
+      t.equal(res.headers['content-length'], String(compressed.length))
+      t.ok(body.equals(compressed))
+    })
+  })
+})
+
 tape('cleanup', function (t) {
   server.close(function () {
     t.end()
