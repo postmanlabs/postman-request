@@ -1867,9 +1867,10 @@ Request.prototype.getHeader = function (name, headers) {
 }
 Request.prototype.enableUnixSocket = function () {
   // Get the socket & request paths from the URL
+  // @note only the first colon is a separator, the request path may contain more
   var unixParts = this.uri.path.split(':')
-  var host = unixParts[0]
-  var path = unixParts[1]
+  var host = unixParts.shift()
+  var path = unixParts.length ? unixParts.join(':') : undefined
   // Apply unix properties to request
   this.socketPath = host
   this.uri.pathname = path
