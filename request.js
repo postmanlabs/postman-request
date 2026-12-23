@@ -593,14 +593,20 @@ Request.prototype.init = function (options) {
     }
   }
 
-  if (self.body && !isstream(self.body)) {
-    setContentLength()
+  if (isTypedArray(self.body)) {
+    self.body = Buffer.from(new Uint8Array(self.body.buffer, self.body.byteOffset, self.body.byteLength))
   }
 
+  // must happen before setting the content-length, since the `body` transport
+  // method appends the OAuth params to the body
   if (options.oauth) {
     self.oauth(options.oauth)
   } else if (self._oauth.params && self.hasHeader('authorization')) {
     self.oauth(self._oauth.params)
+  }
+
+  if (self.body && !isstream(self.body)) {
+    setContentLength()
   }
 
   var protocol = (self.proxy && !self.tunnel && !self.socks) ? self.proxy.protocol : self.uri.protocol
